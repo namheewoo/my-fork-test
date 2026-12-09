@@ -346,7 +346,19 @@ function rotate(shape) {
 // ============================================================
 function placePiece() {
   // TODO: 여기에 구현하세요
+  for (let row = 0; row < currentPiece.shape.length; row++) {
+    for (let col = 0; col < currentPiece.shape[row].length; col++) {
+      if (!currentPiece.shape[row][col]) continue;  // 빈 칸은 건너뜀
 
+      const x = currentPiece.x + col;
+      const y = currentPiece.y + row;
+
+      // 보드 범위 안일 때만 색상 기록
+      if (y >= 0 && y < ROWS && x >= 0 && x < COLS) {
+        board[y][x] = currentPiece.color;
+      }
+    }
+  }
 }
 
 // ============================================================
@@ -370,7 +382,29 @@ function placePiece() {
 // ============================================================
 function clearLines() {
   // TODO: 여기에 구현하세요
+  let cleared = 0;
 
+  // 아래에서 위로 검사 (줄을 제거해도 인덱스가 꼬이지 않도록)
+  for (let r = ROWS - 1; r >= 0; r--) {
+    // 모든 칸이 null 이 아니면 가득 찬 줄
+    if (board[r].every(cell => cell !== null)) {
+      board.splice(r, 1);                      // 해당 줄 제거
+      board.unshift(new Array(COLS).fill(null)); // 맨 위에 빈 줄 추가
+      cleared++;
+      r++;  // 내려온 줄을 같은 위치에서 다시 검사
+    }
+  }
+
+  if (cleared > 0) {
+    // 줄 수별 점수 (1줄=100, 2줄=300, 3줄=500, 4줄=800) × 레벨
+    const points = [0, 100, 300, 500, 800];
+    score += points[cleared] * level;
+
+    // 라인·레벨·낙하 속도 갱신
+    linesCleared += cleared;
+    level = Math.floor(linesCleared / 10) + 1;
+    dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+  }
 }
 
 // ============================================================
@@ -405,18 +439,25 @@ function draw() {
     ctx.lineTo(canvas.width, r * BLOCK_SIZE);
     ctx.stroke();
   }
+  // ② 보드에 고정된 블록 그리기 (null 이 아닌 칸만)
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (board[r][c]) drawBlock(c, r, board[r][c]);
+    }
+  }
 
-  // TODO ②: board 고정 블록 그리기
-  //   for (let r = 0; r < ROWS; r++) {
-  //     for (let c = 0; c < COLS; c++) {
-  //       if (board[r][c]) drawBlock(c, r, board[r][c]);
-  //     }
-  //   }
-
-  // TODO ③: currentPiece 그리기
-  //   currentPiece.shape 의 값이 1인 칸을
-  //   drawBlock(currentPiece.x + col, currentPiece.y + row, currentPiece.color) 로 그리기
+  // ③ 현재 떨어지는 블록 그리기
+  if (currentPiece) {
+    for (let row = 0; row < currentPiece.shape.length; row++) {
+      for (let col = 0; col < currentPiece.shape[row].length; col++) {
+        if (currentPiece.shape[row][col]) {
+          drawBlock(currentPiece.x + col, currentPiece.y + row, currentPiece.color);
+        }
+      }
+    }
+  }
 }
+
 
 // ============================================================
 //  TODO 8: 키보드 입력 처리
@@ -430,30 +471,61 @@ function draw() {
 //               충돌 없으면 currentPiece.shape = 회전된 shape
 //               충돌이면 취소 (기존 shape 유지)
 // ============================================================
+// 블록 고정 공용 처리: 고정 → 줄 삭제 → 새 블록 생성 → 게임오버 판정
+// (keydown 과 gameLoop 에서 함께 사용)
+function lockPiece() {
+  placePiece();
+  clearLines();
+  createPiece();
+  updateUI();  // 점수·레벨·라인 표시 갱신
+
+  // 새 블록이 생성 위치에서 바로 충돌하면 게임 오버
+  if (isCollision(currentPiece, 0, 0)) {
+    gameOver = true;
+    showGameOver();
+  }
+}
+
 document.addEventListener('keydown', (e) => {
   if (gameOver) return;
   if (!currentPiece) return;
 
   switch (e.key) {
     case 'ArrowLeft':
-      // TODO: 왼쪽 이동
+      e.preventDefault();  // 페이지 스크롤 방지
+      // 충돌이 없을 때만 왼쪽 이동
+      if (!isCollision(currentPiece, -1, 0)) currentPiece.x -= 1;
       break;
 
     case 'ArrowRight':
-      // TODO: 오른쪽 이동
+      e.preventDefault();
+      // 충돌이 없을 때만 오른쪽 이동
+      if (!isCollision(currentPiece, 1, 0)) currentPiece.x += 1;
       break;
 
     case 'ArrowDown':
-      // TODO: 빠른 하강
+      e.preventDefault();
+      if (!isCollision(currentPiece, 0, 1)) {
+        currentPiece.y += 1;   // 한 칸 빠르게 하강
+      } else {
+        lockPiece();           // 바닥/블록에 닿으면 고정
+      }
       break;
 
-    case 'ArrowUp':
-      // TODO: 블록 회전
+    case 'ArrowUp': {
+      e.preventDefault();
+      // 회전된 모양을 임시 piece 로 만들어 충돌 검사
+      const rotated = rotate(currentPiece.shape);
+      const testPiece = { ...currentPiece, shape: rotated };
+      // 충돌 없으면 적용, 충돌이면 취소 (기존 shape 유지)
+      if (!isCollision(testPiece, 0, 0)) currentPiece.shape = rotated;
       break;
+    }
   }
 
   draw();  // 이동 후 바로 화면 갱신
 });
+
 
 // ============================================================
 //  TODO 9: gameLoop(timestamp)
@@ -478,7 +550,18 @@ function gameLoop(timestamp) {
   if (gameOver) return;
 
   // TODO: 여기에 구현하세요
+  // 마지막 하강 이후 경과 시간
+  const deltaTime = timestamp - lastTime;
 
+  // 하강 간격을 넘으면 자동 하강
+  if (deltaTime > dropInterval) {
+    if (!isCollision(currentPiece, 0, 1)) {
+      currentPiece.y += 1;   // 충돌 없으면 한 칸 아래로
+    } else {
+      lockPiece();           // 충돌이면 고정 + 새 블록 (+ 게임오버 판정)
+    }
+    lastTime = timestamp;    // 타이머 초기화
+  }
   draw();  // 일단 매 프레임 draw 는 실행되도록 유지
   requestAnimationFrame(gameLoop);
 }
