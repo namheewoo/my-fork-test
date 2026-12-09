@@ -229,7 +229,10 @@ function drawBlock(x, y, color) {
 // ============================================================
 function initBoard() {
   // TODO: 여기에 구현하세요
-
+  board = [];
+  for (let r = 0; r < ROWS; r++) {
+    board.push(new Array(COLS).fill(null));
+  }
 }
 
 // ============================================================
@@ -248,7 +251,17 @@ function initBoard() {
 // ============================================================
 function createPiece() {
   // TODO: 여기에 구현하세요
+  // 블록 종류를 랜덤으로 하나 선택
+  const type = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+  // 원본 SHAPES가 오염되지 않도록 복사본 사용
+  const shape = SHAPES[type].map(row => [...row]);
 
+  currentPiece = {
+    shape: shape,
+    color: COLORS[type],
+    x: Math.floor((COLS - shape[0].length) / 2),  // 가로 중앙 정렬
+    y: 0,
+  };
 }
 
 // ============================================================
@@ -268,7 +281,23 @@ function createPiece() {
 // ============================================================
 function isCollision(piece, dx, dy) {
   // TODO: 여기에 구현하세요
+  for (let row = 0; row < piece.shape.length; row++) {
+    for (let col = 0; col < piece.shape[row].length; col++) {
+      if (!piece.shape[row][col]) continue;  // 블록이 없는 칸은 건너뜀
 
+      // 이동 후의 실제 보드 좌표
+      const newX = piece.x + col + dx;
+      const newY = piece.y + row + dy;
+
+      // 좌우 벽 충돌
+      if (newX < 0 || newX >= COLS) return true;
+      // 바닥 충돌
+      if (newY >= ROWS) return true;
+      // 이미 쌓인 블록과 충돌 (보드 위쪽 newY < 0 은 검사 제외)
+      if (newY >= 0 && board[newY][newX] !== null) return true;
+    }
+  }
+  return false;  // 충돌 없음
 }
 
 // ============================================================
@@ -290,7 +319,22 @@ function isCollision(piece, dx, dy) {
 // ============================================================
 function rotate(shape) {
   // TODO: 여기에 구현하세요
+  const rows = shape.length;
+  const cols = shape[0].length;
 
+  // 회전 후에는 가로·세로가 뒤바뀌므로 cols × rows 크기
+  const result = [];
+  for (let r = 0; r < cols; r++) {
+    result.push(new Array(rows).fill(0));
+  }
+
+  // 회전 후 [r][c] = 원래 [rows-1-c][r]
+  for (let r = 0; r < cols; r++) {
+    for (let c = 0; c < rows; c++) {
+      result[r][c] = shape[rows - 1 - c][r];
+    }
+  }
+  return result;
 }
 
 // ============================================================
